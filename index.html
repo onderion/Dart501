@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dart 501 Otomatik Skorboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Temel mobil ve dokunmatik iyileştirmeleri */
+    body {
+      font-family: 'Inter', sans-serif;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    canvas {
+      touch-action: none;
+      display: block;
+    }
+    /* Hafif nabız animasyonu - İzleme aktif göstergesi */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      50% { transform: scale(1.1); opacity: 0.5; }
+      100% { transform: scale(0.95); opacity: 0.9; }
+    }
+    .pulse-dot {
+      animation: pulse-ring 1.5s infinite ease-in-out;
+    }
+    /* Kaydırıcı (range) özelleştirmesi */
+    input[type="range"] {
+      accent-color: #10b981;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Üst Bilgi ve Kontroller -->
+  <header class="w-full bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2 sticky top-0 z-30">
+    <div class="flex items-center gap-2 min-w-0">
+      <div id="statusDot" class="w-3 h-3 rounded-full bg-amber-400 shrink-0"></div>
+      <div class="truncate">
+        <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-tight">DART 501 OTOMATİK</h1>
+        <p id="statusText" class="text-[11px] text-slate-400 truncate">Kamera veya Demo Modu başlatın</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <!-- Ses Aç/Kapat -->
+      <button id="muteBtn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-700" title="Sesli Bildirim">
+        <svg id="soundOnIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+        </svg>
+        <svg id="soundOffIcon" class="w-5 h-5 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+        </svg>
+      </button>
+
+      <!-- Demo Modu Anahtarı -->
+      <button id="demoToggleBtn" class="px-2.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 text-xs font-bold active:scale-95 transition">
+        Demo Modu
+      </button>
+
+      <!-- Ayarlar Çekmecesi -->
+      <button id="settingsBtn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-slate-200 border border-slate-700" title="Ayarlar">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Ana İçerik -->
+  <main class="flex-1 w-full max-w-5xl mx-auto p-3 flex flex-col lg:flex-row gap-3">
+
+    <!-- SOL / ÜST: Skor Paneli (Atış mesafesinden rahat okunabilir) -->
+    <section class="w-full lg:w-[40%] flex flex-col gap-3">
+      <!-- Dev Kalan Skor Kartı -->
+      <div class="bg-slate-900 rounded-2xl border border-slate-800 p-4 flex flex-col items-center justify-center relative overflow-hidden shadow-xl">
+        <div class="flex items-center justify-between w-full text-xs font-semibold text-slate-400 mb-1">
+          <span>KALAN SKOR</span>
+          <span id="legInfo" class="bg-slate-800 px-2 py-0.5 rounded-full text-slate-300">Tur 1</span>
+        </div>
+
+        <div id="remainingScore" class="text-[76px] sm:text-[96px] lg:text-[110px] font-black leading-none tracking-tight text-white tabular-nums my-1">
+          501
+        </div>
+
+        <!-- Double-Out Çıkış İpucu (Checkout Hint) -->
+        <div id="checkoutHint" class="mt-2 min-h-[28px] px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs sm:text-sm font-bold text-center hidden">
+          --
+        </div>
+
+        <!-- Bu Turdaki 3 Atış -->
+        <div class="grid grid-cols-3 gap-2 w-full mt-4">
+          <div id="dartSlot0" class="bg-slate-950/80 border border-slate-800 rounded-xl py-2.5 flex flex-col items-center justify-center">
+            <span class="text-[10px] text-slate-500 font-semibold">1. DART</span>
+            <span class="text-lg font-black text-slate-300 dart-val">--</span>
+          </div>
+          <div id="dartSlot1" class="bg-slate-950/80 border border-slate-800 rounded-xl py-2.5 flex flex-col items-center justify-center">
+            <span class="text-[10px] text-slate-500 font-semibold">2. DART</span>
+            <span class="text-lg font-black text-slate-300 dart-val">--</span>
+          </div>
+          <div id="dartSlot2" class="bg-slate-950/80 border border-slate-800 rounded-xl py-2.5 flex flex-col items-center justify-center">
+            <span class="text-[10px] text-slate-500 font-semibold">3. DART</span>
+            <span class="text-lg font-black text-slate-300 dart-val">--</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between w-full mt-3 pt-3 border-t border-slate-800 text-xs">
+          <span class="text-slate-400">Bu Tur Toplam: <strong id="turnTotal" class="text-white text-sm ml-1">0</strong></span>
+          <span class="text-slate-400">Ortalama: <strong id="avgScore" class="text-emerald-400 text-sm ml-1">0.0</strong></span>
+        </div>
+      </div>
+
+      <!-- Hızlı Kontrol Butonları -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="nextTurnBtn" class="col-span-2 py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] transition text-white font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-950/50 flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Sonraki Tur (Tahtayı Boşalt)
+        </button>
+
+        <button id="undoBtn" class="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-slate-200 font-bold text-xs sm:text-sm border border-slate-700 flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+          </svg>
+          Geri Al
+        </button>
+
+        <button id="manualBtn" class="py-3 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-amber-300 font-bold text-xs sm:text-sm border border-slate-700 flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          Manuel Giriş
+        </button>
+      </div>
+
+      <!-- Son Bildirim / Uyarı Kutusu (alert() yerine) -->
+      <div id="toastBox" class="hidden rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-center transition-all border"></div>
+    </section>
+
+    <!-- SAĞ / ALT: Kamera, 4 Nokta Kalibrasyon ve Algılama Alanı -->
+    <section class="w-full lg:w-[60%] flex flex-col gap-3">
+      <div class="bg-slate-900 rounded-2xl border border-slate-800 p-3 flex flex-col gap-3 shadow-xl">
+
+        <!-- Üst Araç Çubuğu -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div id="calibHint" class="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+            <span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
+            Kamerayı başlatın veya Demo Modunu açın.
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="startCamBtn" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold active:scale-95 transition">
+              Kamerayı Aç
+            </button>
+            <button id="resetCalibBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold active:scale-95 transition">
+              Sıfırla
+            </button>
+          </div>
+        </div>
+
+        <!-- Canlı Kamera / Demo Canvas -->
+        <div class="relative w-full aspect-[4/3] bg-black rounded-xl overflow-hidden border border-slate-800">
+          <!-- Gizli Video Elementi -->
+          <video id="cameraVideo" playsinline autoplay muted class="hidden"></video>
+          <!-- Ana Görüntü & Kalibrasyon Canvas -->
+          <canvas id="mainCanvas" class="w-full h-full object-contain cursor-crosshair"></canvas>
+
+          <!-- Algılama Sabitlenme Çubuğu -->
+          <div id="settleOverlay" class="hidden absolute bottom-2 left-2 right-2 bg-slate-950/85 border border-emerald-500/40 rounded-lg px-3 py-1.5 flex items-center justify-between text-xs text-emerald-300 font-semibold">
+            <span>Hareket algılandı, sabitleniyor...</span>
+            <div class="w-24 h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="settleBar" class="h-full bg-emerald-400 w-0 transition-all duration-75"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kalibrasyon & İzleme Butonları -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="refAndWatchBtn" disabled class="flex-1 py-3 px-4 rounded-xl bg-slate-800 text-slate-500 font-extrabold text-xs sm:text-sm transition disabled:cursor-not-allowed">
+            Referans Al & İzle
+          </button>
+          <button id="demoThrowBtn" class="hidden px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs sm:text-sm transition">
+            Simüle Atış Yap
+          </button>
+        </div>
+
+        <!-- Kuş Bakışı (Homografi Düzeltilmiş) Önizleme & Bilgi -->
+        <div class="flex items-center gap-3 bg-slate-950/70 rounded-xl p-2.5 border border-slate-800">
+          <canvas id="warpedCanvas" width="400" height="400" class="w-20 h-20 sm:w-24 sm:h-24 rounded-lg border border-slate-700 bg-slate-900 shrink-0"></canvas>
+          <div class="flex-1 min-w-0 text-xs space-y-1">
+            <div class="font-bold text-slate-200 flex items-center justify-between">
+              <span>Düzleştirilmiş Tahta (400×400)</span>
+              <span id="diffMetric" class="text-[11px] font-mono text-slate-400">Fark: 0 px</span>
+            </div>
+            <p class="text-slate-400 leading-relaxed">
+              1. Sırayla dış çift telde <strong>Üst (20)</strong>, <strong>Sağ (6)</strong>, <strong>Alt (3)</strong>, <strong>Sol (11)</strong> noktalarına dokunun.<br />
+              2. <strong>Referans Al & İzle</strong> ile otomatik algılamayı başlatın.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Ayarlar Çekmecesi (Modal) -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-white">Algılama ve Oyun Ayarları</h2>
+        <button id="closeSettingsBtn" class="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <div class="flex justify-between font-semibold text-slate-300 mb-1">
+            <span>Piksel Fark Eşiği (RGB Hassasiyeti)</span>
+            <span id="diffThreshVal" class="text-emerald-400">35</span>
+          </div>
+          <input id="diffThreshSlider" type="range" min="15" max="80" value="35" class="w-full" />
+          <p class="text-[11px] text-slate-400 mt-0.5">Düşük değer daha hassas, yüksek değer gölgelere karşı daha dayanıklıdır.</p>
+        </div>
+
+        <div>
+          <div class="flex justify-between font-semibold text-slate-300 mb-1">
+            <span>Minimum Küme Büyüklüğü (piksel)</span>
+            <span id="minPixelsVal" class="text-emerald-400">60</span>
+          </div>
+          <input id="minPixelsSlider" type="range" min="20" max="300" value="60" class="w-full" />
+          <p class="text-[11px] text-slate-400 mt-0.5">Gürültüyü elemek için gereken minimum değişen piksel sayısı.</p>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+          <div>
+            <div class="font-bold text-slate-200">Yeni Oyun (501 Sıfırla)</div>
+            <div class="text-[11px] text-slate-400">Skoru ve tüm tur geçmişini sıfırlar.</div>
+          </div>
+          <button id="newGameBtn" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">
+            Sıfırla
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manuel Atış Girişi Çekmecesi (Modal) -->
+  <div id="manualModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-2xl w-full max-w-md p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-extrabold text-white">Manuel Atış Girişi / Düzeltme</h2>
+        <button id="closeManualBtn" class="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700">✕</button>
+      </div>
+
+      <!-- Çarpan Seçimi -->
+      <div class="grid grid-cols-3 gap-2">
+        <button data-mult="1" class="mult-btn py-2 rounded-xl font-extrabold text-xs bg-emerald-600 text-white">Single (S)</button>
+        <button data-mult="2" class="mult-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 text-slate-300 border border-slate-700">Double (D)</button>
+        <button data-mult="3" class="mult-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 text-slate-300 border border-slate-700">Triple (T)</button>
+      </div>
+
+      <!-- Sayı Tuşları -->
+      <div id="manualGrid" class="grid grid-cols-5 gap-1.5">
+        <!-- JS ile doldurulacak (1-20, 25, 50, MISS) -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. SABİTLER VE DART TAHTASI GEOMETRİSİ
+      // ============================================================
+      const WARP_SIZE = 400;
+      const BOARD_CENTER = WARP_SIZE / 2; // 200
+      const BOARD_OUTER_R = 170; // Dış çift tel yarıçapı (400x400 içinde)
+
+      // Standart dart tahtası dilim sırası (saat yönünde, 12 yönü = 20)
+      const SLICE_ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+
+      // Resmi oranlara göre normalize yarıçaplar (Dış çift tel = 1.0)
+      const R_INNER_BULL = 6.35 / 170.0;   // 50
+      const R_OUTER_BULL = 15.9 / 170.0;   // 25
+      const R_TRIPLE_IN  = 99.0 / 170.0;
+      const R_TRIPLE_OUT = 107.0 / 170.0;
+      const R_DOUBLE_IN  = 162.0 / 170.0;
+      const R_DOUBLE_OUT = 170.0 / 170.0;
+
+      // Kalibrasyon nokta etiketleri
+      const CALIB_LABELS = [
+        { name: 'ÜST (20)', short: '1: Üst' },
+        { name: 'SAĞ (6)', short: '2: Sağ' },
+        { name: 'ALT (3)', short: '3: Alt' },
+        { name: 'SOL (11)', short: '4: Sol' }
+      ];
+
+      // Yaygın Double-Out çıkış rotaları
+      const CHECKOUTS = {
+        170: 'T20 T20 Bull', 167: 'T20 T19 Bull', 164: 'T20 T18 Bull', 161: 'T20 T17 Bull',
+        160: 'T20 T20 D20', 158: 'T20 T20 D19', 157: 'T20 T19 D20', 156: 'T20 T20 D18',
+        152: 'T20 T20 D16', 150: 'T20 T18 D18', 148: 'T20 T16 D20', 144: 'T20 T20 D12',
+        141: 'T20 T19 D12', 140: 'T20 T20 D10', 136: 'T20 T20 D8',  132: 'Bull Bull D16',
+        130: 'T20 T20 D5',  128: 'T18 T14 D16', 124: 'T20 T16 D8',  121: 'T20 T11 D14',
+        120: 'T20 S20 D20', 110: 'T20 S18 D16', 100: 'T20 D20',     96: 'T20 D18',
+        90: 'T18 D18',      88: 'T20 D14',      80: 'T20 D10',      76: 'T20 D8',
+        72: 'T16 D12',      70: 'T18 D8',       68: 'T20 D4',       64: 'T16 D8',
+        60: 'S20 D20',      56: 'T16 D4',       52: 'S20 D16',      50: 'Bull',
+        48: 'S16 D16',      44: 'S12 D16',      40: 'D20',          36: 'D18',
+        32: 'D16',          28: 'D14',          24: 'D12',          20: 'D10',
+        16: 'D8',           12: 'D6',           10: 'D5',           8: 'D4',
+        6: 'D3',            4: 'D2',            2: 'D1'
+      };
+
+      // ============================================================
+      // 2. DOM ELEMANLARI
+      // ============================================================
+      const video = document.getElementById('cameraVideo');
+      const mainCanvas = document.getElementById('mainCanvas');
+      const mainCtx = mainCanvas.getContext('2d');
+      const warpedCanvas = document.getElementById('warpedCanvas');
+      const warpedCtx = warpedCanvas.getContext('2d', { willReadFrequently: true });
+
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const calibHint = document.getElementById('calibHint');
+      const diffMetric = document.getElementById('diffMetric');
+
+      const remainingScoreEl = document.getElementById('remainingScore');
+      const legInfoEl = document.getElementById('legInfo');
+      const checkoutHintEl = document.getElementById('checkoutHint');
+      const turnTotalEl = document.getElementById('turnTotal');
+      const avgScoreEl = document.getElementById('avgScore');
+      const toastBox = document.getElementById('toastBox');
+
+      const startCamBtn = document.getElementById('startCamBtn');
+      const demoToggleBtn = document.getElementById('demoToggleBtn');
+      const resetCalibBtn = document.getElementById('resetCalibBtn');
+      const refAndWatchBtn = document.getElementById('refAndWatchBtn');
+      const demoThrowBtn = document.getElementById('demoThrowBtn');
+      const nextTurnBtn = document.getElementById('nextTurnBtn');
+      const undoBtn = document.getElementById('undoBtn');
+      const manualBtn = document.getElementById('manualBtn');
+      const muteBtn = document.getElementById('muteBtn');
+      const soundOnIcon = document.getElementById('soundOnIcon');
+      const soundOffIcon = document.getElementById('soundOffIcon');
+
+      const settleOverlay = document.getElementById('settleOverlay');
+      const settleBar = document.getElementById('settleBar');
+
+      const settingsBtn = document.getElementById('settingsBtn');
+      const settingsModal = document.getElementById('settingsModal');
+      const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const diffThreshSlider = document.getElementById('diffThreshSlider');
+      const diffThreshVal = document.getElementById('diffThreshVal');
+      const minPixelsSlider = document.getElementById('minPixelsSlider');
+      const minPixelsVal = document.getElementById('minPixelsVal');
+      const newGameBtn = document.getElementById('newGameBtn');
+
+      const manualModal = document.getElementById('manualModal');
+      const closeManualBtn = document.getElementById('closeManualBtn');
+      const manualGrid = document.getElementById('manualGrid');
+
+      // ============================================================
+      // 3. UYGULAMA DURUMU (STATE)
+      // ============================================================
+      const state = {
+        mode: 'idle',          // 'idle' | 'camera' | 'demo'
+        stream: null,
+        calibPoints: [],       // [{x, y}] mainCanvas koordinatlarında
+        homography: null,      // 3x3 matris (hedef 400x400 -> kaynak mainCanvas ters eşleme)
+        isWatching: false,
+        refImageData: null,    // Referans ImageData (400x400)
+        demoDarts: [],         // Demo modunda çizilen sanal dartlar
+
+        // Algılama & Sabitlenme
+        diffThreshold: 35,
+        minPixels: 60,
+        motionDetectedAt: null,
+        settleDurationMs: 500,
+        lastDetectedPoint: null,
+        cooldownUntil: 0,
+
+        // Oyun durumu (501)
+        remaining: 501,
+        turnStartRemaining: 501,
+        turnNumber: 1,
+        currentTurnDarts: [],  // [{label, points, mult, value}]
+        history: [],           // Geri alma için snapshot listesi
+        totalPointsScored: 0,
+        totalDartsThrown: 0,
+
+        // Ses & UI
+        muted: false,
+        manualMult: 1
+      };
+
+      // ============================================================
+      // 4. YARDIMCI FONKSİYONLAR: BİLDİRİM & SES
+      // ============================================================
+      let toastTimer = null;
+      function showToast(msg, type = 'info') {
+        const styles = {
+          info: 'bg-slate-800/90 border-slate-600 text-slate-100',
+          success: 'bg-emerald-950/90 border-emerald-500/50 text-emerald-300',
+          warn: 'bg-amber-950/90 border-amber-500/50 text-amber-300',
+          danger: 'bg-rose-950/90 border-rose-500/50 text-rose-300'
+        };
+        toastBox.className = `rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-center border ${styles[type] || styles.info}`;
+        toastBox.textContent = msg;
+        toastBox.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastBox.classList.add('hidden'), 3500);
+      }
+
+      function speak(text) {
+        if (state.muted || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'tr-TR';
+          utter.rate = 1.05;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          // Tarayıcı ses sentezleme hatasını sessizce yut
+        }
+      }
+
+      function updateStatus(text, colorClass = 'bg-amber-400', pulse = false) {
+        statusText.textContent = text;
+        statusDot.className = `w-3 h-3 rounded-full shrink-0 ${colorClass} ${pulse ? 'pulse-dot' : ''}`;
+      }
+
+      // ============================================================
+      // 5. SAF JS 3x3 HOMOGRAFİ ÇÖZÜCÜ (OpenCV.js gerektirmez)
+      //    4 nokta: dst (hedef 400x400) -> src (kaynak mainCanvas)
+      // ============================================================
+      function solveLinearSystem(A, b) {
+        const n = b.length;
+        const M = A.map((row, i) => [...row, b[i]]);
+        for (let col = 0; col < n; col++) {
+          let pivot = col;
+          for (let r = col + 1; r < n; r++) {
+            if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+          }
+          [M[col], M[pivot]] = [M[pivot], M[col]];
+          const div = M[col][col];
+          if (Math.abs(div) < 1e-10) return null;
+          for (let c = col; c <= n; c++) M[col][c] /= div;
+          for (let r = 0; r < n; r++) {
+            if (r === col) continue;
+            const factor = M[r][col];
+            for (let c = col; c <= n; c++) M[r][c] -= factor * M[col][c];
+          }
+        }
+        return M.map(row => row[n]);
+      }
+
+      // srcPts -> dstPts yerine ters eşleme (dstPts -> srcPts) hesaplar ki
+      // hedef 400x400 piksel döngüsünde hızlı ve boşluksuz örnekleme yapabilelim.
+      function computeHomography(dstPts, srcPts) {
+        const A = [];
+        const b = [];
+        for (let i = 0; i < 4; i++) {
+          const x = dstPts[i].x, y = dstPts[i].y;
+          const u = srcPts[i].x, v = srcPts[i].y;
+          A.push([x, y, 1, 0, 0, 0, -x * u, -y * u]);
+          b.push(u);
+          A.push([0, 0, 0, x, y, 1, -x * v, -y * v]);
+          b.push(v);
+        }
+        const h = solveLinearSystem(A, b);
+        if (!h) return null;
+        return [
+          [h[0], h[1], h[2]],
+          [h[3], h[4], h[5]],
+          [h[6], h[7], 1]
+        ];
+      }
+
+      function applyHomography(H, x, y) {
+        const w = H[2][0] * x + H[2][1] * y + H[2][2];
+        return {
+          x: (H[0][0] * x + H[0][1] * y + H[0][2]) / w,
+          y: (H[1][0] * x + H[1][1] * y + H[1][2]) / w
+        };
+      }
+
+      function getTargetCalibPoints() {
+        return [
+          { x: BOARD_CENTER, y: BOARD_CENTER - BOARD_OUTER_R }, // Üst (20)
+          { x: BOARD_CENTER + BOARD_OUTER_R, y: BOARD_CENTER }, // Sağ (6)
+          { x: BOARD_CENTER, y: BOARD_CENTER + BOARD_OUTER_R }, // Alt (3)
+          { x: BOARD_CENTER - BOARD_OUTER_R, y: BOARD_CENTER }  // Sol (11)
+        ];
+      }
+
+      function warpFrameToCanvas(sourceCanvas) {
+        if (!state.homography) return;
+        const sw = sourceCanvas.width;
+        const sh = sourceCanvas.height;
+        const srcCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+        const srcData = srcCtx.getImageData(0, 0, sw, sh).data;
+        const dstImg = warpedCtx.createImageData(WARP_SIZE, WARP_SIZE);
+        const dstData = dstImg.data;
+        const H = state.homography;
+
+        for (let y = 0; y < WARP_SIZE; y++) {
+          for (let x = 0; x < WARP_SIZE; x++) {
+            const w = H[2][0] * x + H[2][1] * y + H[2][2];
+            const sx = Math.round((H[0][0] * x + H[0][1] * y + H[0][2]) / w);
+            const sy = Math.round((H[1][0] * x + H[1][1] * y + H[1][2]) / w);
+            const di = (y * WARP_SIZE + x) * 4;
+            if (sx >= 0 && sx < sw && sy >= 0 && sy < sh) {
+              const si = (sy * sw + sx) * 4;
+              dstData[di] = srcData[si];
+              dstData[di + 1] = srcData[si + 1];
+              dstData[di + 2] = srcData[si + 2];
+              dstData[di + 3] = 255;
+            } else {
+              dstData[di] = 15;
+              dstData[di + 1] = 23;
+              dstData[di + 2] = 42;
+              dstData[di + 3] = 255;
+            }
+          }
+        }
+        warpedCtx.putImageData(dstImg, 0, 0);
+      }
+
+      // ============================================================
+      // 6. KOORDİNAT -> DART SKORU DÖNÜŞÜMÜ
+      // ============================================================
+      function pointToDartScore(wx, wy) {
+        const dx = wx - BOARD_CENTER;
+        const dy = wy - BOARD_CENTER;
+        const rNorm = Math.hypot(dx, dy) / BOARD_OUTER_R;
+
+        if (rNorm > R_DOUBLE_OUT) {
+          return { label: 'MISS', points: 0, mult: 0, value: 0, speakText: 'Dışarı, sıfır' };
+        }
+        if (rNorm <= R_INNER_BULL) {
+          return { label: 'BULL', points: 50, mult: 2, value: 25, speakText: 'Tam oniki, elli' };
+        }
+        if (rNorm <= R_OUTER_BULL) {
+          return { label: '25', points: 25, mult: 1, value: 25, speakText: 'Dış merkez, yirmi beş' };
+        }
+
+        // Saat 12 yönü = 0 derece, saat yönünde artan açı
+        let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+        if (angleDeg < 0) angleDeg += 360;
+        const sliceIdx = Math.floor((angleDeg + 9) / 18) % 20;
+        const value = SLICE_ORDER[sliceIdx];
+
+        if (rNorm >= R_TRIPLE_IN && rNorm <= R_TRIPLE_OUT) {
+          return { label: `T${value}`, points: value * 3, mult: 3, value, speakText: `Üçlü ${value}` };
+        }
+        if (rNorm >= R_DOUBLE_IN && rNorm <= R_DOUBLE_OUT) {
+          return { label: `D${value}`, points: value * 2, mult: 2, value, speakText: `Çift ${value}` };
+        }
+        return { label: `S${value}`, points: value, mult: 1, value, speakText: `${value}` };
+      }
+
+      // ============================================================
+      // 7. SANAL DART TAHTASI (DEMO / SİMÜLASYON MODU)
+      // ============================================================
+      function drawVirtualDartboard(ctx, w, h) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const outerR = Math.min(w, h) * 0.41;
+
+        // Dış siyah çerçeve
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR * 1.18, 0, Math.PI * 2);
+        ctx.fillStyle = '#111827';
+        ctx.fill();
+
+        for (let i = 0; i < 20; i++) {
+          const startAngle = ((i * 18 - 99) * Math.PI) / 180;
+          const endAngle = (((i + 1) * 18 - 99) * Math.PI) / 180;
+          const isEven = i % 2 === 0;
+
+          // Single alanı
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, outerR * R_DOUBLE_IN, startAngle, endAngle);
+          ctx.closePath();
+          ctx.fillStyle = isEven ? '#18181b' : '#e7e5e4';
+          ctx.fill();
+
+          // Double halkası
+          ctx.beginPath();
+          ctx.arc(cx, cy, outerR * R_DOUBLE_OUT, startAngle, endAngle);
+          ctx.arc(cx, cy, outerR * R_DOUBLE_IN, endAngle, startAngle, true);
+          ctx.closePath();
+          ctx.fillStyle = isEven ? '#dc2626' : '#16a34a';
+          ctx.fill();
+
+          // Triple halkası
+          ctx.beginPath();
+          ctx.arc(cx, cy, outerR * R_TRIPLE_OUT, startAngle, endAngle);
+          ctx.arc(cx, cy, outerR * R_TRIPLE_IN, endAngle, startAngle, true);
+          ctx.closePath();
+          ctx.fillStyle = isEven ? '#dc2626' : '#16a34a';
+          ctx.fill();
+
+          // Rakamlar
+          const midAngle = (startAngle + endAngle) / 2;
+          const tx = cx + Math.cos(midAngle) * (outerR * 1.09);
+          const ty = cy + Math.sin(midAngle) * (outerR * 1.09);
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = `bold ${Math.round(outerR * 0.11)}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(SLICE_ORDER[i]), tx, ty);
+        }
+
+        // Outer Bull
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR * R_OUTER_BULL, 0, Math.PI * 2);
+        ctx.fillStyle = '#16a34a';
+        ctx.fill();
+
+        // Inner Bull
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR * R_INNER_BULL, 0, Math.PI * 2);
+        ctx.fillStyle = '#dc2626';
+        ctx.fill();
+
+        // Demo modunda saplanmış sanal dartları çiz
+        state.demoDarts.forEach(d => {
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, 7, 0, Math.PI * 2);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+        });
+      }
+
+      // ============================================================
+      // 8. 501 OYUN MANTIĞI & UI GÜNCELLEME
+      // ============================================================
+      function saveHistorySnapshot() {
+        state.history.push({
+          remaining: state.remaining,
+          turnStartRemaining: state.turnStartRemaining,
+          turnNumber: state.turnNumber,
+          currentTurnDarts: JSON.parse(JSON.stringify(state.currentTurnDarts)),
+          totalPointsScored: state.totalPointsScored,
+          totalDartsThrown: state.totalDartsThrown
+        });
+        if (state.history.length > 60) state.history.shift();
+      }
+
+      function registerDartHit(hitObj) {
+        if (state.remaining === 0) {
+          showToast('Oyun bitti! Yeni oyun için Ayarlar -> Sıfırla.', 'warn');
+          return;
+        }
+        if (state.currentTurnDarts.length >= 3) {
+          showToast('3 atış tamamlandı! "Sonraki Tur" butonuna basın.', 'warn');
+          return;
+        }
+
+        saveHistorySnapshot();
+        const tentative = state.remaining - hitObj.points;
+        state.totalDartsThrown += 1;
+
+        // Bust kontrolü (0 altı, 1 veya Double olmadan 0)
+        const isInvalidFinish = tentative === 0 && hitObj.mult !== 2;
+        if (tentative < 0 || tentative === 1 || isInvalidFinish) {
+          state.currentTurnDarts.push({ ...hitObj, label: `${hitObj.label}!`, bust: true });
+          state.remaining = state.turnStartRemaining;
+          showToast(`BUST! Skor ${state.turnStartRemaining} olarak korundu.`, 'danger');
+          speak(`Patladı. Kalan ${state.remaining}`);
+          updateGameUI();
+          return;
+        }
+
+        state.remaining = tentative;
+        state.totalPointsScored += hitObj.points;
+        state.currentTurnDarts.push(hitObj);
+
+        if (state.remaining === 0) {
+          showToast(`TEBRİKLER! ${hitObj.label} ile oyun bitti!`, 'success');
+          speak(`${hitObj.speakText}. Oyun bitti, tebrikler!`);
+        } else {
+          showToast(`Algılandı: ${hitObj.label} (${hitObj.points} puan) • Kalan ${state.remaining}`, 'success');
+          speak(`${hitObj.speakText}. Kalan ${state.remaining}`);
+        }
+        updateGameUI();
+      }
+
+      function updateGameUI() {
+        remainingScoreEl.textContent = String(state.remaining);
+        legInfoEl.textContent = `Tur ${state.turnNumber}`;
+
+        let turnSum = 0;
+        for (let i = 0; i < 3; i++) {
+          const slot = document.getElementById(`dartSlot${i}`);
+          const valEl = slot.querySelector('.dart-val');
+          const d = state.currentTurnDarts[i];
+          if (d) {
+            valEl.textContent = d.label;
+            valEl.className = `text-lg font-black dart-val ${d.bust ? 'text-rose-400' : d.mult === 3 ? 'text-amber-400' : d.mult === 2 ? 'text-emerald-400' : 'text-white'}`;
+            if (!d.bust) turnSum += d.points;
+          } else {
+            valEl.textContent = '--';
+            valEl.className = 'text-lg font-black text-slate-600 dart-val';
+          }
+        }
+        turnTotalEl.textContent = String(turnSum);
+
+        const avg = state.totalDartsThrown > 0 ? (state.totalPointsScored / state.totalDartsThrown) * 3 : 0;
+        avgScoreEl.textContent = avg.toFixed(1);
+
+        // Double-Out Checkout İpucu
+        if (state.remaining > 1 && state.remaining <= 170 && CHECKOUTS[state.remaining]) {
+          checkoutHintEl.textContent = `Çıkış Önerisi: Kalan ${state.remaining} → ${CHECKOUTS[state.remaining]}`;
+          checkoutHintEl.classList.remove('hidden');
+        } else if (state.remaining > 1 && state.remaining <= 40 && state.remaining % 2 === 0) {
+          checkoutHintEl.textContent = `Çıkış Önerisi: Kalan ${state.remaining} → D${state.remaining / 2}`;
+          checkoutHintEl.classList.remove('hidden');
+        } else {
+          checkoutHintEl.classList.add('hidden');
+        }
+      }
+
+      // ============================================================
+      // 9. ÇERÇEVE FARKI (FRAME DIFFING) İLE OTOMATİK DART ALGILAMA
+      // ============================================================
+      function captureReferenceFrame() {
+        if (!state.homography) return;
+        // Geçici temiz canvas üzerinden warp al
+        const tmp = document.createElement('canvas');
+        tmp.width = mainCanvas.width;
+        tmp.height = mainCanvas.height;
+        drawBaseFeed(tmp.getContext('2d'), tmp.width, tmp.height);
+        warpFrameToCanvas(tmp);
+        state.refImageData = warpedCtx.getImageData(0, 0, WARP_SIZE, WARP_SIZE);
+      }
+
+      function detectDartFromDiff(currentImgData) {
+        const ref = state.refImageData.data;
+        const cur = currentImgData.data;
+        const thresh = state.diffThreshold;
+
+        let changedCount = 0;
+        let sumX = 0;
+        let sumY = 0;
+        let minDistToCenter = Infinity;
+        let tipX = BOARD_CENTER;
+        let tipY = BOARD_CENTER;
+
+        // Sadece dart tahtası alanı içindeki pikselleri kontrol et (dış gürültüyü yoksay)
+        for (let y = 10; y < WARP_SIZE - 10; y += 2) {
+          for (let x = 10; x < WARP_SIZE - 10; x += 2) {
+            const dx = x - BOARD_CENTER;
+            const dy = y - BOARD_CENTER;
+            const dist = Math.hypot(dx, dy);
+            if (dist > BOARD_OUTER_R + 12) continue;
+
+            const i = (y * WARP_SIZE + x) * 4;
+            const diff = (Math.abs(cur[i] - ref[i]) + Math.abs(cur[i + 1] - ref[i + 1]) + Math.abs(cur[i + 2] - ref[i + 2])) / 3;
+            if (diff > thresh) {
+              changedCount++;
+              sumX += x;
+              sumY += y;
+              if (dist < minDistToCenter) {
+                minDistToCenter = dist;
+                tipX = x;
+                tipY = y;
+              }
+            }
+          }
+        }
+
+        // Demo modunda dairenin merkezi tam isabet noktasıdır; gerçek kamerada ağırlık merkezi + merkeze en yakın uç hibriti
+        const cx = changedCount > 0 ? sumX / changedCount : BOARD_CENTER;
+        const cy = changedCount > 0 ? sumY / changedCount : BOARD_CENTER;
+        const chosenX = state.mode === 'demo' ? cx : (cx * 0.65 + tipX * 0.35);
+        const chosenY = state.mode === 'demo' ? cy : (cy * 0.65 + tipY * 0.35);
+
+        return { changedCount, x: chosenX, y: chosenY };
+      }
+
+      // ============================================================
+      // 10. ANA ÇİZİM VE İZLEME DÖNGÜSÜ
+      // ============================================================
+      function drawBaseFeed(ctx, w, h) {
+        if (state.mode === 'camera' && video.readyState >= 2) {
+          ctx.drawImage(video, 0, 0, w, h);
+        } else if (state.mode === 'demo') {
+          drawVirtualDartboard(ctx, w, h);
+        } else {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#64748b';
+          ctx.font = 'bold 16px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Kamera kapalı — Başlatmak için butonlara dokunun', w / 2, h / 2);
+        }
+      }
+
+      function drawCalibrationOverlay(ctx) {
+        const pts = state.calibPoints;
+        if (pts.length === 4) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          ctx.closePath();
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.8)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        pts.forEach((p, idx) => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 11px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(idx + 1), p.x, p.y);
+        });
+      }
+
+      const offscreenCanvas = document.createElement('canvas');
+      function loop() {
+        const w = mainCanvas.width;
+        const h = mainCanvas.height;
+
+        // 1. Önce temiz görüntüyü çiz ve gerekirse warp/diff yap
+        drawBaseFeed(mainCtx, w, h);
+
+        if (state.homography) {
+          offscreenCanvas.width = w;
+          offscreenCanvas.height = h;
+          const offCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
+          offCtx.drawImage(mainCanvas, 0, 0);
+          warpFrameToCanvas(offscreenCanvas);
+
+          if (state.isWatching && state.refImageData && Date.now() > state.cooldownUntil) {
+            const curImg = warpedCtx.getImageData(0, 0, WARP_SIZE, WARP_SIZE);
+            const result = detectDartFromDiff(curImg);
+            diffMetric.textContent = `Fark: ${result.changedCount} px`;
+
+            if (result.changedCount >= state.minPixels) {
+              if (!state.motionDetectedAt) {
+                state.motionDetectedAt = Date.now();
+                settleOverlay.classList.remove('hidden');
+              }
+              const elapsed = Date.now() - state.motionDetectedAt;
+              const pct = Math.min(100, (elapsed / state.settleDurationMs) * 100);
+              settleBar.style.width = `${pct}%`;
+
+              // Hareket sabitlenme süresi dolunca atışı kaydet
+              if (elapsed >= state.settleDurationMs) {
+                const hit = pointToDartScore(result.x, result.y);
+                state.lastDetectedPoint = { x: result.x, y: result.y };
+                registerDartHit(hit);
+
+                // Referansı güncelle ki bir sonraki dart temiz algılansın
+                state.refImageData = curImg;
+                state.motionDetectedAt = null;
+                state.cooldownUntil = Date.now() + 700;
+                settleOverlay.classList.add('hidden');
+                settleBar.style.width = '0%';
+              }
+            } else {
+              state.motionDetectedAt = null;
+              settleOverlay.classList.add('hidden');
+              settleBar.style.width = '0%';
+            }
+          }
+
+          // Son algılanan noktayı küçük önizlemede işaretle
+          if (state.lastDetectedPoint) {
+            warpedCtx.beginPath();
+            warpedCtx.arc(state.lastDetectedPoint.x, state.lastDetectedPoint.y, 6, 0, Math.PI * 2);
+            warpedCtx.fillStyle = '#38bdf8';
+            warpedCtx.fill();
+            warpedCtx.strokeStyle = '#ffffff';
+            warpedCtx.lineWidth = 2;
+            warpedCtx.stroke();
+          }
+        }
+
+        // 2. Kalibrasyon noktalarını üstüne çiz
+        drawCalibrationOverlay(mainCtx);
+        requestAnimationFrame(loop);
+      }
+
+      // ============================================================
+      // 11. ETKİLEŞİM & EVENT LİSTENER'LAR
+      // ============================================================
+      function resizeMainCanvas() {
+        const rect = mainCanvas.getBoundingClientRect();
+        mainCanvas.width = Math.max(320, Math.round(rect.width));
+        mainCanvas.height = Math.max(240, Math.round(rect.height));
+      }
+
+      async function startCamera() {
+        try {
+          if (state.stream) {
+            state.stream.getTracks().forEach(t => t.stop());
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          state.stream = stream;
+          video.srcObject = stream;
+          await video.play();
+          state.mode = 'camera';
+          demoThrowBtn.classList.add('hidden');
+          updateStatus('Kamera aktif — 4 nokta seçin', 'bg-sky-400');
+          updateCalibHint();
+          showToast('Arka kamera başlatıldı. Tahtada 4 noktayı işaretleyin.', 'info');
+        } catch (err) {
+          showToast('Kamera izni alınamadı. Demo Modunu kullanabilirsiniz.', 'danger');
+          updateStatus('Kamera hatası — Demo Modu hazır', 'bg-rose-400');
+        }
+      }
+
+      function enableDemoMode() {
+        if (state.stream) {
+          state.stream.getTracks().forEach(t => t.stop());
+          state.stream = null;
+        }
+        state.mode = 'demo';
+        state.demoDarts = [];
+        state.calibPoints = [];
+        state.homography = null;
+        state.isWatching = false;
+        state.refImageData = null;
+        demoThrowBtn.classList.remove('hidden');
+        updateStatus('Demo / Simülasyon Modu aktif', 'bg-indigo-400');
+        updateCalibHint();
+        updateWatchButton();
+        showToast('Sanal dart tahtası hazır! 4 noktayı (20, 6, 3, 11) işaretleyin.', 'info');
+      }
+
+      function updateCalibHint() {
+        const count = state.calibPoints.length;
+        if (count < 4) {
+          calibHint.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-amber-400"></span> Kalibrasyon: Dış çift telde <strong>${CALIB_LABELS[count].name}</strong> noktasına dokunun (${count}/4)`;
+        } else {
+          calibHint.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span> Kalibrasyon tamamlandı (4/4).`;
+        }
+      }
+
+      function updateWatchButton() {
+        if (state.homography) {
+          refAndWatchBtn.disabled = false;
+          if (state.isWatching) {
+            refAndWatchBtn.textContent = 'Otomatik İzleme Aktif (Referansı Yenile)';
+            refAndWatchBtn.className = 'flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm transition shadow-lg shadow-emerald-950/50';
+          } else {
+            refAndWatchBtn.textContent = 'Referans Al & İzle';
+            refAndWatchBtn.className = 'flex-1 py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-lg';
+          }
+        } else {
+          refAndWatchBtn.disabled = true;
+          refAndWatchBtn.textContent = 'Önce 4 Nokta Kalibrasyon Yapın';
+          refAndWatchBtn.className = 'flex-1 py-3 px-4 rounded-xl bg-slate-800 text-slate-500 font-extrabold text-xs sm:text-sm transition disabled:cursor-not-allowed';
+        }
+      }
+
+      // Canvas üzerinde 4 nokta seçimi (iOS/Android koordinat ölçekleme uyumlu)
+      mainCanvas.addEventListener('pointerdown', (e) => {
+        if (state.mode === 'idle') return;
+        const rect = mainCanvas.getBoundingClientRect();
+        const scaleX = mainCanvas.width / rect.width;
+        const scaleY = mainCanvas.height / rect.height;
+        const x = (e.clientX - rect.left) * scaleX;
+        const y = (e.clientY - rect.top) * scaleY;
+
+        if (state.calibPoints.length < 4) {
+          state.calibPoints.push({ x, y });
+          updateCalibHint();
+          if (state.calibPoints.length === 4) {
+            state.homography = computeHomography(getTargetCalibPoints(), state.calibPoints);
+            updateWatchButton();
+            showToast('Homografi hesaplandı! Şimdi "Referans Al & İzle" butonuna basın.', 'success');
+          }
+        }
+      });
+
+      resetCalibBtn.addEventListener('click', () => {
+        state.calibPoints = [];
+        state.homography = null;
+        state.isWatching = false;
+        state.refImageData = null;
+        state.lastDetectedPoint = null;
+        state.demoDarts = [];
+        updateCalibHint();
+        updateWatchButton();
+        updateStatus('Kalibrasyon sıfırlandı', 'bg-amber-400');
+      });
+
+      refAndWatchBtn.addEventListener('click', () => {
+        if (!state.homography) return;
+        captureReferenceFrame();
+        state.isWatching = true;
+        state.lastDetectedPoint = null;
+        updateWatchButton();
+        updateStatus('İzleme aktif — Atış bekleniyor', 'bg-emerald-400', true);
+        showToast('Referans kare kaydedildi. Dart atabilirsiniz!', 'success');
+      });
+
+      // Demo modunda rastgele sanal atış
+      demoThrowBtn.addEventListener('click', () => {
+        if (state.mode !== 'demo') return;
+        if (!state.isWatching) {
+          showToast('Önce 4 noktayı seçip "Referans Al & İzle" butonuna basın.', 'warn');
+          return;
+        }
+        const cx = mainCanvas.width / 2;
+        const cy = mainCanvas.height / 2;
+        const outerR = Math.min(mainCanvas.width, mainCanvas.height) * 0.41;
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.sqrt(Math.random()) * outerR * 0.98;
+        state.demoDarts.push({ x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius });
+      });
+
+      nextTurnBtn.addEventListener('click', () => {
+        saveHistorySnapshot();
+        state.turnNumber += 1;
+        state.turnStartRemaining = state.remaining;
+        state.currentTurnDarts = [];
+        state.demoDarts = [];
+        state.lastDetectedPoint = null;
+        if (state.homography) {
+          setTimeout(() => {
+            captureReferenceFrame();
+            showToast(`Tur ${state.turnNumber} başladı — Temiz referans alındı.`, 'info');
+          }, 120);
+        } else {
+          showToast(`Tur ${state.turnNumber} başladı.`, 'info');
+        }
+        updateGameUI();
+      });
+
+      undoBtn.addEventListener('click', () => {
+        if (state.history.length === 0) {
+          showToast('Geri alınacak hamle yok.', 'warn');
+          return;
+        }
+        const prev = state.history.pop();
+        state.remaining = prev.remaining;
+        state.turnStartRemaining = prev.turnStartRemaining;
+        state.turnNumber = prev.turnNumber;
+        state.currentTurnDarts = prev.currentTurnDarts;
+        state.totalPointsScored = prev.totalPointsScored;
+        state.totalDartsThrown = prev.totalDartsThrown;
+        if (state.mode === 'demo' && state.demoDarts.length > 0) state.demoDarts.pop();
+        updateGameUI();
+        showToast('Son hamle geri alındı.', 'info');
+      });
+
+      muteBtn.addEventListener('click', () => {
+        state.muted = !state.muted;
+        soundOnIcon.classList.toggle('hidden', state.muted);
+        soundOffIcon.classList.toggle('hidden', !state.muted);
+      });
+
+      startCamBtn.addEventListener('click', startCamera);
+      demoToggleBtn.addEventListener('click', enableDemoMode);
+
+      // Ayarlar Modal
+      settingsBtn.addEventListener('click', () => settingsModal.classList.remove('hidden'));
+      closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+      diffThreshSlider.addEventListener('input', (e) => {
+        state.diffThreshold = Number(e.target.value);
+        diffThreshVal.textContent = e.target.value;
+      });
+      minPixelsSlider.addEventListener('input', (e) => {
+        state.minPixels = Number(e.target.value);
+        minPixelsVal.textContent = e.target.value;
+      });
+      newGameBtn.addEventListener('click', () => {
+        state.remaining = 501;
+        state.turnStartRemaining = 501;
+        state.turnNumber = 1;
+        state.currentTurnDarts = [];
+        state.history = [];
+        state.totalPointsScored = 0;
+        state.totalDartsThrown = 0;
+        state.demoDarts = [];
+        settingsModal.classList.add('hidden');
+        updateGameUI();
+        showToast('Yeni 501 oyunu başlatıldı!', 'success');
+      });
+
+      // Manuel Giriş Modal
+      function buildManualGrid() {
+        manualGrid.innerHTML = '';
+        for (let n = 1; n <= 20; n++) {
+          const btn = document.createElement('button');
+          btn.className = 'py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-bold text-sm border border-slate-700';
+          btn.textContent = String(n);
+          btn.addEventListener('click', () => {
+            const mult = state.manualMult;
+            const prefix = mult === 3 ? 'T' : mult === 2 ? 'D' : 'S';
+            const speakPrefix = mult === 3 ? 'Üçlü ' : mult === 2 ? 'Çift ' : '';
+            registerDartHit({ label: `${prefix}${n}`, points: n * mult, mult, value: n, speakText: `${speakPrefix}${n}` });
+            manualModal.classList.add('hidden');
+          });
+          manualGrid.appendChild(btn);
+        }
+        const specials = [
+          { label: '25', points: 25, mult: 1, value: 25, speakText: 'Yirmi beş', cls: 'bg-emerald-900/50 text-emerald-300 border-emerald-700' },
+          { label: 'BULL', points: 50, mult: 2, value: 25, speakText: 'Ellilik merkez', cls: 'bg-rose-900/50 text-rose-300 border-rose-700' },
+          { label: 'MISS', points: 0, mult: 0, value: 0, speakText: 'Dışarı', cls: 'bg-slate-800 text-slate-400 border-slate-700 col-span-3' }
+        ];
+        specials.forEach(sp => {
+          const btn = document.createElement('button');
+          btn.className = `py-2.5 rounded-xl font-bold text-xs border active:scale-95 ${sp.cls}`;
+          btn.textContent = sp.label;
+          btn.addEventListener('click', () => {
+            registerDartHit(sp);
+            manualModal.classList.add('hidden');
+          });
+          manualGrid.appendChild(btn);
+        });
+      }
+
+      document.querySelectorAll('.mult-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.manualMult = Number(btn.dataset.mult);
+          document.querySelectorAll('.mult-btn').forEach(b => {
+            b.className = 'mult-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 text-slate-300 border border-slate-700';
+          });
+          btn.className = 'mult-btn py-2 rounded-xl font-extrabold text-xs bg-emerald-600 text-white';
+        });
+      });
+
+      manualBtn.addEventListener('click', () => manualModal.classList.remove('hidden'));
+      closeManualBtn.addEventListener('click', () => manualModal.classList.add('hidden'));
+
+      // Başlatma
+      window.addEventListener('resize', resizeMainCanvas);
+      window.addEventListener('load', () => {
+        resizeMainCanvas();
+        buildManualGrid();
+        updateGameUI();
+        updateWatchButton();
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
